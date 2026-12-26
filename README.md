@@ -46,6 +46,7 @@ Estilo iPhone: fondo gris agrupado, azul del sistema, tipografía del sistema, l
   solo los gastos comunes. Cada uno muestra el total y se reparte en gastos fijos, comida y
   **ocio dividido por concepto** (cine, cena…; los más pequeños se agrupan en «Otro ocio»). Al tocar una porción
   se ve su importe, su % y cuántos gastos tiene.
+  En la vista de cada persona hay además un **desglose de lo pagado**: lo que pagó para sí misma, para la otra persona (queda como deuda) y para la pareja (con su parte y la adelantada), cada uno desplegable con sus gastos.
 - **Editar gastos ya guardados** ✏️: apartado, fecha, concepto, importe, quién pagó, para quién (ocio) y los
   productos del ticket. Se aplican las mismas reglas que al crear el gasto; si estaba pagado sigue pagado, y un
   alquiler conserva el % de sueldos con el que se registró.

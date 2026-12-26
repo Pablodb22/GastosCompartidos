@@ -97,3 +97,56 @@ export function pieFor(all: Expense[], month: MonthKey, who: PersonId | "pareja"
     slices,
   };
 }
+
+// ---------- Desglose de lo que ha pagado una persona ----------
+
+export type PaidItem = { id: number; fecha: string; concepto: string; importe: number };
+export type PaidGroup = {
+  total: number;
+  count: number;
+  items: PaidItem[];
+  /** Solo en «para la pareja»: lo que le toca a quien pagó y lo que adelantó por la otra persona. */
+  selfShare?: number;
+  otherShare?: number;
+};
+export type PaidBreakdown = {
+  total: number;
+  /** Pagado por esta persona para ella misma. */
+  self: PaidGroup;
+  /** Pagado por esta persona para la otra persona (queda como deuda de la otra). */
+  other: PaidGroup;
+  /** Pagado por esta persona para los dos (se reparte). */
+  couple: PaidGroup;
+};
+
+/** Qué ha pagado una persona en un mes y para quién era cada gasto. */
+export function paidBreakdown(all: Expense[], month: MonthKey, who: PersonId): PaidBreakdown {
+  const paid = all.filter((e) => e.fecha.startsWith(month) && e.pagadoPor === who);
+  const empty = (): PaidGroup => ({ total: 0, count: 0, items: [] });
+  const out: PaidBreakdown = { total: 0, self: empty(), other: empty(), couple: empty() };
+  out.couple.selfShare = 0;
+  out.couple.otherShare = 0;
+  const otherId: PersonId = who === 1 ? 2 : 1;
+  for (const e of paid) {
+    const b = beneficiaryOf(e);
+    const g = b === "pareja" ? out.couple : b === who ? out.self : out.other;
+    g.total += e.importe;
+    g.count++;
+    g.items.push({ id: e.id, fecha: e.fecha, concepto: e.concepto.trim(), importe: e.importe });
+    if (g === out.couple) {
+      out.couple.selfShare! += shareOf(e, who);
+      out.couple.otherShare! += shareOf(e, otherId);
+    }
+    out.total += e.importe;
+  }
+  for (const g of [out.self, out.other, out.couple]) {
+    g.total = round2(g.total);
+    g.items.sort((a, b) => b.importe - a.importe || a.fecha.localeCompare(b.fecha));
+  }
+  out.total = round2(out.total);
+  if (out.couple.selfShare !== undefined) {
+    out.couple.selfShare = round2(out.couple.selfShare);
+    out.couple.otherShare = round2(out.couple.otherShare ?? 0);
+  }
+  return out;
+}
