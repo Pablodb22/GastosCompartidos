@@ -10,8 +10,8 @@ import { beneficiaryOf, formatEUR } from "@/lib/calc";
 import type { PersonId } from "@/lib/config";
 import { getCouple, listExpensesBetween, listMonthsWithData, purgeExpired } from "@/lib/expenses";
 import { getMe } from "@/lib/me";
-import { formatMonth, getRetention, lastDayOfMonth } from "@/lib/periods";
-import { pieFor } from "@/lib/stats";
+import { formatDate, formatMonth, getRetention, lastDayOfMonth } from "@/lib/periods";
+import { paidBreakdown, pieFor, type PaidGroup } from "@/lib/stats";
 
 export const metadata: Metadata = { title: "Gráficos · Cuentas en pareja" };
 
@@ -130,6 +130,16 @@ async function Charts({ searchParams }: { searchParams: PageProps<"/graficos">["
         </div>
       </section>
 
+      {who !== "pareja" && (
+        <PaidBreakdownCard
+          data={paidBreakdown(all, month, Number(who) as PersonId)}
+          name={names[Number(who) as PersonId]}
+          otherName={names[Number(who) === 1 ? 2 : 1]}
+          isMe={isMe}
+          monthName={monthName}
+        />
+      )}
+
       {fact && (
         <p className="flex items-center gap-2.5 rounded-2xl bg-brand-soft px-3.5 py-3 text-[13px] leading-snug font-semibold text-[#3b2a9e]">
           <IconSparkle className="h-5 w-5 shrink-0" />
@@ -137,5 +147,104 @@ async function Charts({ searchParams }: { searchParams: PageProps<"/graficos">["
         </p>
       )}
     </div>
+  );
+}
+
+function PaidBreakdownCard({
+  data,
+  name,
+  otherName,
+  isMe,
+  monthName,
+}: {
+  data: ReturnType<typeof paidBreakdown>;
+  name: string;
+  otherName: string;
+  isMe: boolean;
+  monthName: string;
+}) {
+  const rows: { key: string; title: string; hint: string; group: PaidGroup; dot: string }[] = [
+    {
+      key: "self",
+      title: isMe ? "Pagado por ti, para ti" : `Pagado por ${name}, para ${name}`,
+      hint: "Tus caprichos y gastos solo tuyos: no se reparten.",
+      group: data.self,
+      dot: "bg-brand",
+    },
+    {
+      key: "other",
+      title: isMe ? `Pagado por ti, para ${otherName}` : `Pagado por ${name}, para ${otherName}`,
+      hint: `${otherName} te lo debe.`,
+      group: data.other,
+      dot: "bg-p2",
+    },
+    {
+      key: "couple",
+      title: isMe ? "Pagado por ti, para la pareja" : `Pagado por ${name}, para la pareja`,
+      hint: "Gastos de los dos: se reparten.",
+      group: data.couple,
+      dot: "bg-comida",
+    },
+  ];
+  if (!isMe) rows[1].hint = `${otherName} se lo debe a ${name}.`;
+  if (!isMe) rows[0].hint = "Gastos solo suyos: no se reparten.";
+  return (
+    <section className="card p-5" aria-labelledby="desglose">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="desglose" className="text-base font-extrabold">
+          Desglose de lo pagado
+        </h2>
+        <p className="text-lg font-extrabold tabular-nums">{formatEUR(data.total)}</p>
+      </div>
+      <p className="text-[12.5px] text-mute">
+        Lo que {isMe ? "has pagado tú" : `ha pagado ${name}`} en {monthName}, según para quién era.
+      </p>
+      {data.total <= 0 ? (
+        <p className="mt-4 rounded-xl bg-field px-4 py-6 text-center text-sm font-semibold text-mute">
+          {isMe ? "Este mes todavía no has pagado nada." : `${name} no ha pagado nada este mes.`}
+        </p>
+      ) : (
+        <ul className="mt-3 divide-y divide-line2">
+          {rows.map(({ key, title, hint, group, dot }) => (
+            <li key={key} className="py-2.5">
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
+                  <span aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-[4px] ${dot}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] leading-tight font-bold">{title}</span>
+                    <span className="block text-xs font-medium text-mute">
+                      {group.count === 0 ? "Ninguno" : group.count === 1 ? "1 gasto" : `${group.count} gastos`}
+                      {data.total > 0 && group.total > 0 && ` · ${Math.round((group.total / data.total) * 100)} %`}
+                    </span>
+                  </span>
+                  <span className="text-[15px] font-extrabold tabular-nums">{formatEUR(group.total)}</span>
+                </summary>
+                <div className="mt-2 rounded-xl bg-field px-3 py-2.5">
+                  <p className="text-xs font-medium text-mute">{hint}</p>
+                  {key === "couple" && group.count > 0 && (
+                    <p className="mt-1 text-xs font-semibold text-ink2">
+                      {isMe ? "Tu parte" : `Parte de ${name}`}: {formatEUR(group.selfShare ?? 0)} · adelantado por {otherName}:{" "}
+                      {formatEUR(group.otherShare ?? 0)}
+                    </p>
+                  )}
+                  {group.items.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-[13px]">
+                      {group.items.map((i) => (
+                        <li key={i.id} className="flex justify-between gap-3">
+                          <span className="min-w-0 truncate font-medium">
+                            <span className="text-mute">{formatDate(i.fecha)}</span> · {i.concepto}
+                          </span>
+                          <span className="shrink-0 font-bold tabular-nums">{formatEUR(i.importe)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
