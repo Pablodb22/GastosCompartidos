@@ -1,5 +1,5 @@
 import { beneficiaryOf, type Expense } from "./calc";
-import type { PersonId } from "./config";
+import type { PersonId, Section } from "./config";
 import type { MonthKey } from "./periods";
 
 /**
@@ -149,4 +149,32 @@ export function paidBreakdown(all: Expense[], month: MonthKey, who: PersonId): P
     out.couple.otherShare = round2(out.couple.otherShare ?? 0);
   }
   return out;
+}
+
+// ---------- Desglose por apartado (fijos, compra, ocio) ----------
+
+export type SectionItem = {
+  id: number;
+  fecha: string;
+  concepto: string;
+  /** Lo que cuenta en esta vista: la parte de la persona, o el importe completo en «En pareja». */
+  valor: number;
+  /** Importe total del gasto, si este vista solo cuenta una parte. */
+  importe: number;
+};
+export type SectionGroup = { section: Section; total: number; count: number; items: SectionItem[] };
+
+/** Los gastos del mes de cada apartado, con los mismos criterios que el quesito. */
+export function sectionBreakdown(all: Expense[], month: MonthKey, who: PersonId | "pareja"): SectionGroup[] {
+  const valueOf = (e: Expense) => (who === "pareja" ? e.importe : shareOf(e, who));
+  const list = all
+    .filter((e) => e.fecha.startsWith(month))
+    .filter((e) => (who === "pareja" ? beneficiaryOf(e) === "pareja" : shareOf(e, who) > 0.004));
+  return (["fijos", "comida", "ocio"] as const).map((section) => {
+    const items = list
+      .filter((e) => e.seccion === section)
+      .map((e) => ({ id: e.id, fecha: e.fecha, concepto: e.concepto.trim(), valor: round2(valueOf(e)), importe: e.importe }))
+      .sort((a, b) => b.valor - a.valor || a.fecha.localeCompare(b.fecha));
+    return { section, total: round2(items.reduce((a, i) => a + i.valor, 0)), count: items.length, items };
+  });
 }
